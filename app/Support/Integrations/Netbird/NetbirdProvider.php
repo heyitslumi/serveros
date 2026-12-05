@@ -93,4 +93,9 @@ final class NetbirdProvider extends Provider
     {
         return [self::t('NetBird keeps the peers on the network. ServerOS just stops showing them.')];
     }
+
+    public function client(Integration $integration): NetbirdClient
+    {
+        return new NetbirdClient($integration->credential('token'), $integration->credential('url') ?: NetbirdClient::URL);
+    }
 }
