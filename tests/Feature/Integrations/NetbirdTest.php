@@ -183,3 +183,22 @@ test('vanished peers are removed and a linked peer keeps its machine', function 
         ->and($rows->first()->peer_id)->toBe($kept)
         ->and($rows->first()->machine_id)->toBe($machine->id);
 });
+
+test('integration page defers the NetBird peer list', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $this->netbird->device('web-1', '100.64.0.9');
+
+    $props = null;
+    $this->actingAs($workspace->owner)->get($workspace->url('/integrations/'.$account->id))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use (&$props) {
+            $page->loadDeferredProps(function (Assert $reload) use (&$props) {
+                $props = $reload->toArray()['props']['netbird'];
+            });
+        });
+
+    expect($props['peers'])->toHaveCount(1)
+        ->and($props['peers'][0]['hostname'])->toBe('web-1')
+        ->and(json_encode($props))->not->toContain(FakeNetbird::TOKEN);
+});
