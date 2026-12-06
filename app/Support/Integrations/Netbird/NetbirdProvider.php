@@ -32,9 +32,9 @@ final class NetbirdProvider extends Provider
             new ConnectField(
                 key: 'token',
                 label: self::t('Personal access token'),
-                help: self::t('In NetBird, open User settings › Personal access tokens and make one. It only needs to read peers and manage setup keys.'),
-                link: 'https://app.netbird.io/user-settings/tokens',
-                linkLabel: self::t('Open NetBird tokens'),
+                help: self::t('In NetBird, open User settings › Personal access tokens and make one. ServerOS uses it to read peers.'),
+                link: 'https://app.netbird.io/',
+                linkLabel: self::t('Open NetBird'),
                 placeholder: self::t('Paste the token'),
                 rules: ['required', 'string', 'min:20', 'max:2000', 'regex:/^\S+$/'],
             ),
