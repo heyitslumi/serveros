@@ -24,7 +24,7 @@ final class FakeNetbird
     /** @var list<array{method: string, host: string, path: string, body: array<string, mixed>, query: array<string, string>, auth: string}> */
     public array $calls = [];
 
-    /** @var array<string, list<array{status: int, body: array<string, mixed>, headers: array<string, string>}>> */
+    /** @var array<string, list<array{status: int, body: array<string, mixed>|string, headers: array<string, string>}>> */
     private array $failures = [];
 
     private int $next = 1;
@@ -73,8 +73,8 @@ final class FakeNetbird
         return $id;
     }
 
-    /** @param  array<string, string>  $headers */
-    public function failNext(string $method, string $path, int $status, array $body = [], array $headers = []): self
+    /** @param  array<string, mixed>|string  $body  a string answers with that raw body (an HTML login page, say) */
+    public function failNext(string $method, string $path, int $status, array|string $body = [], array $headers = []): self
     {
         $this->failures[strtoupper($method).' '.$path][] = ['status' => $status, 'body' => $body, 'headers' => $headers];
 

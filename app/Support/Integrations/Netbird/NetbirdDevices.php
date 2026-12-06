@@ -8,15 +8,16 @@ use App\Models\NetbirdChange;
 use App\Models\NetbirdPeer;
 use App\Support\Integrations\IntegrationFailed;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Throwable;
 
 /**
  * A NetBird account's peers as last seen, and which of them are the
- * workspace's machines: a peer a change put there, then one whose NetBird
- * address is on a machine's interface, then one whose connection IP is the
- * machine's public IP, then one with the machine's hostname. A match has to
- * be the only one.
+ * workspace's machines: a peer a change put there, then every peer whose
+ * NetBird address is on a machine's interface, then every peer whose
+ * connection IP is the machine's public IP, then every peer with the
+ * machine's hostname. A match has to be the only one.
  */
 final class NetbirdDevices
 {
@@ -37,12 +38,12 @@ final class NetbirdDevices
         $kept = [];
 
         foreach ($peers as $peer) {
-            $id = self::text($peer['id'] ?? null, 64);
+            $id = self::peerId($peer['id'] ?? null);
             if ($id === null) {
                 continue;
             }
             $row = NetbirdPeer::query()->firstOrNew(['integration_id' => $integration->id, 'peer_id' => $id]);
-            $row->fill([
+            $fields = [
                 'name' => self::text($peer['name'] ?? null) ?? self::text($peer['hostname'] ?? null) ?? '',
                 'hostname' => self::text($peer['hostname'] ?? null) ?? '',
                 'ip' => self::ip($peer['ip'] ?? null),
@@ -56,8 +57,18 @@ final class NetbirdDevices
                 'created_at_peer' => self::time($peer['created_at'] ?? null),
                 'last_seen_at' => self::time($peer['last_seen'] ?? null),
                 'synced_at' => now(),
-            ]);
-            $row->save();
+            ];
+            try {
+                $row->fill($fields)->save();
+            } catch (UniqueConstraintViolationException $e) {
+                // A refresh running at the same moment inserted this peer
+                // between our lookup and this insert; update that row.
+                $row = NetbirdPeer::query()->firstOrNew(['integration_id' => $integration->id, 'peer_id' => $id]);
+                if (! $row->exists) {
+                    throw $e;
+                }
+                $row->fill($fields)->save();
+            }
             $kept[] = $row->id;
         }
 
@@ -81,38 +92,54 @@ final class NetbirdDevices
         $rows = NetbirdPeer::query()->where('integration_id', $integration->id)->get();
         $machines = $integration->workspace->machines()->get(['id', 'workspace_id', 'name', 'ip_address', 'facts']);
 
+        // Work out every match this code made again on each refresh, so a
+        // peer that only matched by a shared connection IP on an earlier sync
+        // hands the machine back. A link a change made stays.
+        $auto = [NetbirdPeer::ADDRESS, NetbirdPeer::CONNECTION, NetbirdPeer::HOSTNAME];
         foreach ($rows as $row) {
-            if ($row->machine_id !== null && ! $machines->contains('id', $row->machine_id)) {
+            if ($row->machine_id === null) {
+                continue;
+            }
+            if (in_array($row->linked_by, $auto, true) || ! $machines->contains('id', $row->machine_id)) {
                 $row->forceFill(['machine_id' => null, 'linked_by' => null])->save();
             }
         }
 
-        $taken = $rows->pluck('machine_id')->filter()->all();
-        $free = $machines->reject(fn (Machine $machine) => in_array($machine->id, $taken, true))->values();
+        $free = $machines->reject(fn (Machine $machine) => $rows->contains(fn (NetbirdPeer $row) => $row->machine_id === $machine->id))->values();
 
-        // Count hostname candidates before linking rows, so row order can't
-        // turn multiple possible peers into an apparently unique match.
-        $hostnameMatches = [];
-        foreach ($rows->filter(fn (NetbirdPeer $candidate) => $candidate->machine_id === null) as $candidate) {
-            foreach ($machines as $machine) {
-                if (self::byHostname($candidate, $machine)) {
-                    $hostnameMatches[$machine->id] = ($hostnameMatches[$machine->id] ?? 0) + 1;
+        // A public IP that more than one peer connects from says nothing about
+        // which of them is a machine behind it, so no peer that shares one is
+        // matched by it, whether it already has a machine or not.
+        $sharedConnections = array_filter(
+            array_count_values($rows->map(fn (NetbirdPeer $row) => strtolower((string) $row->connection_ip))->filter()->all()),
+            fn (int $peers) => $peers > 1,
+        );
+        $byOwnConnection = fn (NetbirdPeer $row, Machine $machine): bool => ! isset($sharedConnections[strtolower((string) $row->connection_ip)])
+            && self::byConnection($row, $machine);
+
+        // A step at a time over every peer and machine: address first, then
+        // connection IP, then hostname. Within a step, pair everything before
+        // assigning anything, so a peer or machine with two possible matches
+        // waits for the next step instead of being claimed by row order. That
+        // is what keeps two peers behind one NAT from stealing each other.
+        foreach ([NetbirdPeer::ADDRESS => self::byAddress(...), NetbirdPeer::CONNECTION => $byOwnConnection, NetbirdPeer::HOSTNAME => self::byHostname(...)] as $how => $test) {
+            $pairs = [];
+            $claims = [];
+            foreach ($rows->whereNull('machine_id') as $row) {
+                foreach ($free as $machine) {
+                    if ($test($row, $machine)) {
+                        $pairs[$row->id][] = $machine->id;
+                        $claims[$machine->id] = ($claims[$machine->id] ?? 0) + 1;
+                    }
                 }
             }
-        }
 
-        foreach ($rows->whereNull('machine_id') as $row) {
-            foreach ([NetbirdPeer::ADDRESS => self::byAddress(...), NetbirdPeer::CONNECTION => self::byConnection(...), NetbirdPeer::HOSTNAME => self::byHostname(...)] as $how => $test) {
-                $found = $free->filter(fn (Machine $machine) => $test($row, $machine))->values();
-                if ($found->count() !== 1) {
+            foreach ($pairs as $rowId => $machineIds) {
+                if (count($machineIds) !== 1 || $claims[$machineIds[0]] !== 1) {
                     continue;
                 }
-                if ($how === NetbirdPeer::HOSTNAME && ($hostnameMatches[$found->first()->id] ?? 0) !== 1) {
-                    continue;
-                }
-                $row->forceFill(['machine_id' => $found->first()->id, 'linked_by' => $how])->save();
-                $free = $free->reject(fn (Machine $machine) => $machine->id === $found->first()->id)->values();
-                break;
+                $rows->firstWhere('id', $rowId)?->forceFill(['machine_id' => $machineIds[0], 'linked_by' => $how])->save();
+                $free = $free->reject(fn (Machine $machine) => $machine->id === $machineIds[0])->values();
             }
         }
     }
@@ -223,6 +250,12 @@ final class NetbirdDevices
         $hostname = strtolower((string) ($machine->facts['hostname'] ?? ''));
 
         return $name === $hostname || $name === strtolower($machine->name);
+    }
+
+    /** A peer's id as it's kept, or null when the reply didn't give a usable one. */
+    public static function peerId(mixed $id): ?string
+    {
+        return is_string($id) && $id !== '' && mb_strlen($id) <= 64 ? $id : null;
     }
 
     private static function text(mixed $value, int $max = 255): ?string

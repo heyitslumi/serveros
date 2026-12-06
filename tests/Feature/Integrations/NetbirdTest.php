@@ -7,6 +7,7 @@ use App\Models\NetbirdPeer;
 use App\Models\Workspace;
 use App\Support\Integrations\Netbird\NetbirdDevices;
 use App\Support\Monitors\HostResolver;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -163,6 +164,162 @@ test('ambiguous peer matches do not link the wrong machine', function () {
         ->and(NetbirdPeer::query()->where('machine_id', $byAddress->id)->value('linked_by'))->toBe(NetbirdPeer::ADDRESS)
         ->and(NetbirdPeer::query()->where('machine_id', $byName->id)->exists())->toBeFalse()
         ->and(NetbirdPeer::query()->where('machine_id', $dup->id)->exists())->toBeFalse();
+});
+
+test('a shared connection IP never takes the machine whose peer address is on it', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $server = netbirdMachine($workspace, 'server', ['ip_address' => '203.0.113.9', 'facts' => ['hostname' => 'server', 'interfaces' => [['name' => 'eth0', 'addresses' => ['100.64.0.11/32']]]]]);
+
+    // The laptop shares the server's public IP and comes first in the list.
+    $this->netbird->device('laptop', '100.64.0.50', ['connection_ip' => '203.0.113.9']);
+    $this->netbird->device('server', '100.64.0.11', ['connection_ip' => '203.0.113.9']);
+
+    app(NetbirdDevices::class)->sync($account);
+
+    expect(NetbirdPeer::query()->where('hostname', 'server')->value('machine_id'))->toBe($server->id)
+        ->and(NetbirdPeer::query()->where('hostname', 'server')->value('linked_by'))->toBe(NetbirdPeer::ADDRESS)
+        ->and(NetbirdPeer::query()->where('hostname', 'laptop')->value('machine_id'))->toBeNull();
+});
+
+test('a shared connection-IP link is corrected when the peer the machine belongs to appears', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $server = netbirdMachine($workspace, 'server', ['ip_address' => '203.0.113.9', 'facts' => ['hostname' => 'server', 'interfaces' => [['name' => 'eth0', 'addresses' => ['100.64.0.11/32']]]]]);
+
+    $this->netbird->device('laptop', '100.64.0.50', ['connection_ip' => '203.0.113.9']);
+    app(NetbirdDevices::class)->sync($account);
+    expect(NetbirdPeer::query()->where('hostname', 'laptop')->value('machine_id'))->toBe($server->id)
+        ->and(NetbirdPeer::query()->where('hostname', 'laptop')->value('linked_by'))->toBe(NetbirdPeer::CONNECTION);
+
+    $this->netbird->device('server', '100.64.0.11', ['connection_ip' => '203.0.113.9']);
+    app(NetbirdDevices::class)->sync($account);
+
+    expect(NetbirdPeer::query()->where('hostname', 'server')->value('machine_id'))->toBe($server->id)
+        ->and(NetbirdPeer::query()->where('hostname', 'server')->value('linked_by'))->toBe(NetbirdPeer::ADDRESS)
+        ->and(NetbirdPeer::query()->where('hostname', 'laptop')->value('machine_id'))->toBeNull()
+        ->and(NetbirdPeer::query()->where('hostname', 'laptop')->value('linked_by'))->toBeNull();
+});
+
+test('a connection IP shared with an address-linked peer never links another machine', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $own = netbirdMachine($workspace, 'own', ['facts' => ['hostname' => 'own', 'interfaces' => [['name' => 'eth0', 'addresses' => ['100.64.0.11/32']]]]]);
+    $other = netbirdMachine($workspace, 'other', ['ip_address' => '203.0.113.9', 'facts' => ['hostname' => 'other', 'interfaces' => []]]);
+
+    // The laptop is the machine whose address it carries; the desktop shares
+    // its NAT, so that public IP says nothing about the other machine either.
+    $this->netbird->device('own', '100.64.0.11', ['connection_ip' => '203.0.113.9']);
+    $this->netbird->device('desktop', '100.64.0.12', ['connection_ip' => '203.0.113.9']);
+
+    app(NetbirdDevices::class)->sync($account);
+
+    expect(NetbirdPeer::query()->where('hostname', 'own')->value('machine_id'))->toBe($own->id)
+        ->and(NetbirdPeer::query()->where('hostname', 'own')->value('linked_by'))->toBe(NetbirdPeer::ADDRESS)
+        ->and(NetbirdPeer::query()->where('hostname', 'desktop')->value('machine_id'))->toBeNull()
+        ->and(NetbirdPeer::query()->where('hostname', 'desktop')->value('linked_by'))->toBeNull()
+        ->and(NetbirdPeer::query()->where('machine_id', $other->id)->exists())->toBeFalse();
+});
+
+test('a link made by a change survives a refresh', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $machine = netbirdMachine($workspace, 'web-1', ['facts' => ['hostname' => 'web-1', 'interfaces' => []]]);
+    $peer = $this->netbird->device('web-1', '100.64.0.11');
+
+    app(NetbirdDevices::class)->sync($account);
+    NetbirdPeer::query()->where('peer_id', $peer)->update(['machine_id' => $machine->id, 'linked_by' => NetbirdPeer::JOINED]);
+
+    app(NetbirdDevices::class)->sync($account);
+
+    expect(NetbirdPeer::query()->where('peer_id', $peer)->value('machine_id'))->toBe($machine->id)
+        ->and(NetbirdPeer::query()->where('peer_id', $peer)->value('linked_by'))->toBe(NetbirdPeer::JOINED);
+});
+
+test('a reply that is not a JSON peer list is an error and keeps the peers already synced', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $peer = $this->netbird->device('web-1', '100.64.0.11');
+    app(NetbirdDevices::class)->sync($account);
+
+    // HTML, an empty JSON object, and an object keyed like a list: only a real
+    // JSON array is a peer list.
+    foreach (['<!doctype html><title>Sign in</title>', '{}', '{"0":{"id":"'.$peer.'"}}'] as $body) {
+        $this->netbird->failNext('GET', 'peers', 200, $body);
+        $props = app(NetbirdDevices::class)->accountProps($account);
+
+        expect($props['error'])->toBe('NetBird didn’t answer with a peer list. Check the management address is its API.')
+            ->and($props['peers'])->toHaveCount(1)
+            ->and(NetbirdPeer::query()->count())->toBe(1)
+            ->and($account->fresh()->meta['peers'])->toBe(1);
+    }
+
+    $this->netbird->peers = [];
+    $props = app(NetbirdDevices::class)->accountProps($account);
+
+    expect($props['error'])->toBeNull()
+        ->and($props['peers'])->toBe([])
+        ->and(NetbirdPeer::query()->count())->toBe(0)
+        ->and($account->fresh()->meta['peers'])->toBe(0);
+});
+
+test('a peer list with an entry that has no usable id is refused whole', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $this->netbird->device('web-1', '100.64.0.11');
+    app(NetbirdDevices::class)->sync($account);
+
+    $this->netbird->failNext('GET', 'peers', 200, [
+        ['id' => 'p000001', 'hostname' => 'web-1'],
+        ['hostname' => 'no-id'],
+        ['id' => '', 'hostname' => 'blank-id'],
+        ['id' => 7, 'hostname' => 'number-id'],
+    ]);
+    $props = app(NetbirdDevices::class)->accountProps($account);
+
+    expect($props['error'])->toBe('NetBird answered with a peer that has no usable id. Nothing was changed.')
+        ->and($props['peers'])->toHaveCount(1)
+        ->and($props['peers'][0]['hostname'])->toBe('web-1')
+        ->and(NetbirdPeer::query()->count())->toBe(1);
+});
+
+test('a management server answering HTML is not connected', function () {
+    $workspace = Workspace::factory()->create();
+    $this->netbird->failNext('GET', 'peers', 200, '<!doctype html><title>Sign in</title>');
+
+    netbirdConnect($workspace, url: 'https://netbird.example.com')->assertSessionHasErrors('credentials.url');
+
+    expect(Integration::query()->count())->toBe(0);
+});
+
+test('a peer another refresh inserted meanwhile is updated instead of failing the refresh', function () {
+    $workspace = Workspace::factory()->create();
+    $account = netbirdAccount($workspace);
+    $peer = $this->netbird->device('web-1', '100.64.0.11');
+
+    $once = true;
+    NetbirdPeer::creating(function (NetbirdPeer $row) use (&$once, $account, $peer): void {
+        if (! $once) {
+            return;
+        }
+        $once = false;
+        // The other request's insert lands between this one's lookup and its insert.
+        DB::table('netbird_peers')->insert([
+            'integration_id' => $account->id,
+            'peer_id' => $peer,
+            'name' => 'other',
+            'hostname' => 'other',
+        ]);
+    });
+
+    try {
+        app(NetbirdDevices::class)->sync($account);
+    } finally {
+        NetbirdPeer::flushEventListeners();
+    }
+
+    expect(NetbirdPeer::query()->count())->toBe(1)
+        ->and(NetbirdPeer::query()->sole()->name)->toBe('web-1');
 });
 
 test('vanished peers are removed and a linked peer keeps its machine', function () {
