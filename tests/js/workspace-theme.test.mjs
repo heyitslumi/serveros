@@ -16,7 +16,7 @@ const MAP = {
     'bg-control': 'var(--ds-button-bg, var(--ds-card))',
     'edge-panel': 'var(--ds-border)',
     blue: 'var(--ds-accent)',
-    'accent-text': 'var(--ds-inverse-text)',
+    'button-text': 'var(--ds-button-text, var(--ds-text))',
     'blue-text': 'var(--ds-primary-text)',
     'blue-from': 'var(--ds-primary-bg)',
     'blue-to': 'var(--ds-primary-bg)',
@@ -131,13 +131,17 @@ await test('primary button gradients and text follow the theme primary colours',
     );
 });
 
-await test('text on the accent background follows the inverse-text pair, not the primary button text', () => {
-    const css =
-        'html:root { --ds-accent: #000000; --ds-inverse-text: #ffcc00; --ds-primary-bg: #ffffff; --ds-primary-text: #000000; }';
-    const bridge = themeBridgeCss(css, MAP);
+await test('secondary button text follows the theme button text', () => {
+    const bridge = themeBridgeCss(
+        'html:root { --ds-button-bg: #151515; --ds-button-text: #ffffff; }',
+        MAP,
+    );
 
-    assert.ok(bridge.includes('--dash-accent-text: var(--ds-inverse-text);'));
-    assert.ok(bridge.includes('--dash-blue-text: var(--ds-primary-text);'));
+    assert.ok(
+        bridge.includes(
+            '--dash-button-text: var(--ds-button-text, var(--ds-text));',
+        ),
+    );
 });
 
 await test('the bridge is a separate style before the theme, so @import fonts still load', () => {

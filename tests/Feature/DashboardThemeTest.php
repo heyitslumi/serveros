@@ -66,8 +66,8 @@ test('a draft shows only to the person editing it, and publishing shows it to ev
 test('a themed dashboard renders the token bridge before the theme CSS', function () {
     $workspace = Workspace::factory()->create();
     $css = "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');\n"
-        ."html:root { --ds-text: #2e3440; --ds-sidebar: #d8dee9; --ds-frame: #e5e9f0; --ds-card: #eceff4; --ds-border: #d8dee9; --ds-inverse-text: #eceff4; --ds-accent: #5e81ac; --ds-primary-bg: #5e81ac; --ds-primary-bg-hover: #4c6f99; --ds-primary-text: #eceff4; }\n"
-        ."html.dark { --ds-text: #eceff4; --ds-sidebar: #242933; --ds-frame: #2e3440; --ds-card: #3b4252; --ds-border: #4c566a; --ds-inverse-text: #3b4252; --ds-accent: #88c0d0; --ds-primary-bg: #88c0d0; --ds-primary-bg-hover: #6da7b8; --ds-primary-text: #2e3440; }\n"
+        ."html:root { --ds-text: #2e3440; --ds-sidebar: #d8dee9; --ds-frame: #e5e9f0; --ds-card: #eceff4; --ds-border: #d8dee9; --ds-accent: #5e81ac; --ds-primary-bg: #5e81ac; --ds-primary-bg-hover: #4c6f99; --ds-primary-text: #eceff4; }\n"
+        ."html.dark { --ds-text: #eceff4; --ds-sidebar: #242933; --ds-frame: #2e3440; --ds-card: #3b4252; --ds-border: #4c566a; --ds-accent: #88c0d0; --ds-primary-bg: #88c0d0; --ds-primary-bg-hover: #6da7b8; --ds-primary-text: #2e3440; }\n"
         .":root { --dash-bg-main: #123456; }\n";
 
     $this->actingAs($workspace->owner)->put(themeUrl($workspace, '/draft'), ['css' => $css])->assertSessionHasNoErrors();
@@ -80,7 +80,6 @@ test('a themed dashboard renders the token bridge before the theme CSS', functio
             '--dash-bg-main: var(--ds-frame);',
             '--dash-edge-panel: var(--ds-border);',
             '--dash-blue: var(--ds-accent);',
-            '--dash-accent-text: var(--ds-inverse-text);',
             '--dash-blue-text: var(--ds-primary-text);',
             '--dash-blue-from: var(--ds-primary-bg);',
             '--dash-blue-to: var(--ds-primary-bg);',
@@ -104,8 +103,7 @@ test('a theme that only sets a few colours leaves the other dashboard tokens alo
         ->assertSee('--dash-blue: var(--ds-accent);', false)
         ->assertDontSee('--dash-bg-main:', false)
         ->assertDontSee('--dash-blue-from:', false)
-        ->assertDontSee('--dash-blue-text:', false)
-        ->assertDontSee('--dash-accent-text:', false);
+        ->assertDontSee('--dash-blue-text:', false);
 });
 
 test('buttons follow the card colour when a theme sets no button colour', function () {
@@ -113,6 +111,12 @@ test('buttons follow the card colour when a theme sets no button colour', functi
         ->toContain('--dash-button-from: var(--ds-button-bg, var(--ds-card));')
         ->toContain('--dash-bg-control: var(--ds-button-bg, var(--ds-card));')
         ->not->toContain('--dash-bg-main:');
+});
+
+test('secondary buttons take the button text colour a theme sets', function () {
+    expect(ThemeBridge::css('html:root { --ds-button-bg: #151515; --ds-button-text: #ffffff; }'))
+        ->toContain('--dash-button-from: var(--ds-button-bg, var(--ds-card));')
+        ->toContain('--dash-button-text: var(--ds-button-text, var(--ds-text));');
 });
 
 test('the token bridge is not rendered without a workspace theme', function () {
