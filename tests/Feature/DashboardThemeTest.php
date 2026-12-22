@@ -6,6 +6,7 @@ use App\Models\ThemeShare;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\Theme\DashboardTheme;
+use App\Support\Theme\ThemeBridge;
 use App\Support\Theme\ThemeCss;
 use App\Support\Theme\ThemeSharing;
 use App\Support\Theme\ThemeTemplates;
@@ -103,6 +104,13 @@ test('a theme that only sets a few colours leaves the other dashboard tokens alo
         ->assertDontSee('--dash-bg-main:', false)
         ->assertDontSee('--dash-blue-from:', false)
         ->assertDontSee('--dash-blue-text:', false);
+});
+
+test('buttons follow the card colour when a theme sets no button colour', function () {
+    expect(ThemeBridge::css('html:root { --ds-card: #111111; }'))
+        ->toContain('--dash-button-from: var(--ds-button-bg, var(--ds-card));')
+        ->toContain('--dash-bg-control: var(--ds-button-bg, var(--ds-card));')
+        ->not->toContain('--dash-bg-main:');
 });
 
 test('the token bridge is not rendered without a workspace theme', function () {

@@ -14,12 +14,13 @@ export function themeBridgeCss(
 
     const lines: string[] = [];
     for (const [token, value] of Object.entries(map)) {
-        const variable = value.match(/--ds-[a-z-]+/)?.[0];
-        if (!variable) continue;
-        const escaped = variable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (!new RegExp(`(^|[^a-z0-9-])${escaped}\\s*:`, 'i').test(css)) {
-            continue;
-        }
+        const variables = value.match(/--ds-[a-z-]+/g);
+        if (!variables) continue;
+        const sets = new RegExp(
+            `(^|[^a-z0-9-])(?:${variables.join('|')})\\s*:`,
+            'i',
+        );
+        if (!sets.test(css)) continue;
         lines.push(`    --dash-${token}: ${value};`);
     }
 
@@ -67,7 +68,10 @@ export function applyThemeStyles(
     if (styleElement !== document.head.lastElementChild) {
         document.head.append(styleElement);
     }
-    if (bridgeStyle !== null && bridgeStyle.nextElementSibling !== styleElement) {
+    if (
+        bridgeStyle !== null &&
+        bridgeStyle.nextElementSibling !== styleElement
+    ) {
         document.head.insertBefore(bridgeStyle, styleElement);
     }
 }

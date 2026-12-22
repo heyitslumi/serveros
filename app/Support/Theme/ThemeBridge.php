@@ -65,7 +65,7 @@ final class ThemeBridge
     ];
 
     /**
-     * The bridge rule for a theme, with only the tokens whose --ds-* variable the theme sets.
+     * The bridge rule for a theme, with only the tokens that use a --ds-* variable the theme sets.
      * Empty when the theme sets none of them.
      */
     public static function css(?string $themeCss): string
@@ -76,10 +76,8 @@ final class ThemeBridge
 
         $lines = [];
         foreach (self::MAP as $token => $value) {
-            if (preg_match('/--ds-[a-z-]+/', $value, $match) !== 1) {
-                continue;
-            }
-            if (preg_match('/(?<![a-z0-9-])'.preg_quote($match[0], '/').'\s*:/i', $themeCss) !== 1) {
+            preg_match_all('/--ds-[a-z-]+/', $value, $matches);
+            if (preg_match('/(?<![a-z0-9-])(?:'.implode('|', $matches[0]).')\s*:/i', $themeCss) !== 1) {
                 continue;
             }
             $lines[] = "    --dash-{$token}: {$value};";

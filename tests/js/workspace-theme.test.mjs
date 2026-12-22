@@ -59,7 +59,11 @@ function makeDocument() {
         insertBefore(element, reference) {
             element.remove();
             const at = this.children.indexOf(reference);
-            this.children.splice(at === -1 ? this.children.length : at, 0, element);
+            this.children.splice(
+                at === -1 ? this.children.length : at,
+                0,
+                element,
+            );
             element.parent = this;
         },
     };
@@ -67,7 +71,8 @@ function makeDocument() {
     return {
         head,
         createElement: () => new StyleElement(),
-        getElementById: (id) => head.children.find((el) => el.id === id) ?? null,
+        getElementById: (id) =>
+            head.children.find((el) => el.id === id) ?? null,
     };
 }
 
@@ -94,6 +99,21 @@ await test('a partial theme only overrides the tokens it actually sets', () => {
     assert.ok(!bridge.includes('--dash-edge-panel'));
 });
 
+await test('secondary buttons follow the card colour when the theme sets no button colour', () => {
+    const bridge = themeBridgeCss('html:root { --ds-card: #111111; }', MAP);
+
+    assert.ok(
+        bridge.includes(
+            '--dash-button-from: var(--ds-button-bg, var(--ds-card));',
+        ),
+    );
+    assert.ok(
+        bridge.includes(
+            '--dash-bg-control: var(--ds-button-bg, var(--ds-card));',
+        ),
+    );
+});
+
 await test('primary button gradients and text follow the theme primary colours', () => {
     const css =
         'html:root { --ds-primary-bg: #8839ef; --ds-primary-bg-hover: #7730d5; --ds-primary-text: #eff1f5; }';
@@ -102,13 +122,18 @@ await test('primary button gradients and text follow the theme primary colours',
     assert.ok(bridge.includes('--dash-blue-text: var(--ds-primary-text);'));
     assert.ok(bridge.includes('--dash-blue-from: var(--ds-primary-bg);'));
     assert.ok(bridge.includes('--dash-blue-to: var(--ds-primary-bg);'));
-    assert.ok(bridge.includes('--dash-blue-hover-from: var(--ds-primary-bg-hover);'));
-    assert.ok(bridge.includes('--dash-blue-hover-to: var(--ds-primary-bg-hover);'));
+    assert.ok(
+        bridge.includes('--dash-blue-hover-from: var(--ds-primary-bg-hover);'),
+    );
+    assert.ok(
+        bridge.includes('--dash-blue-hover-to: var(--ds-primary-bg-hover);'),
+    );
 });
 
 await test('the bridge is a separate style before the theme, so @import fonts still load', () => {
     const document = makeDocument();
-    const css = "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');\nhtml:root { --ds-frame: #2e3440; }";
+    const css =
+        "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');\nhtml:root { --ds-frame: #2e3440; }";
 
     applyThemeStyles(document, css, themeBridgeCss(css, MAP));
 
@@ -130,7 +155,10 @@ await test('a direct --dash-* override in the theme wins at the same weight', ()
     const [bridge, theme] = document.head.children;
     assert.equal(bridge.nextElementSibling, theme);
     assert.match(bridge.textContent, /^:root \{/);
-    assert.match(theme.textContent, /^:root \{ --ds-frame: #333; --dash-bg-main: #222; \}/);
+    assert.match(
+        theme.textContent,
+        /^:root \{ --ds-frame: #333; --dash-bg-main: #222; \}/,
+    );
 });
 
 await test('a theme with no mapped colours gets no empty bridge style', () => {
