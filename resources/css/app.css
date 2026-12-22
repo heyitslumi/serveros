@@ -902,6 +902,7 @@ html:has(.marketing-page)::-webkit-scrollbar-thumb:active {
     --dash-underline: #151515;
 
     --dash-blue: #3361ff;
+    --dash-accent-text: #ffffff;
     --dash-blue-text: #ffffff;
     --dash-blue-from: #3d68ff;
     --dash-blue-to: #2c57f2;

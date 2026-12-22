@@ -48,6 +48,7 @@ final class ThemeBridge
         'tree' => 'var(--ds-border-stronger)',
         'underline' => 'var(--ds-text)',
         'blue' => 'var(--ds-accent)',
+        'accent-text' => 'var(--ds-inverse-text)',
         'blue-text' => 'var(--ds-primary-text)',
         'blue-from' => 'var(--ds-primary-bg)',
         'blue-to' => 'var(--ds-primary-bg)',
