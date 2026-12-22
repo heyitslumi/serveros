@@ -1,10 +1,11 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { getStoredAppearance, updateTheme } from '@/composables/useAppearance';
-import { applyThemeStyles } from './themeBridge';
+import { applyThemeStyles, themeBridgeCss } from './themeBridge';
 
 export type WorkspaceTheme = {
     css: string | null;
+    bridgeMap?: Record<string, string>;
     draft: boolean;
     published: boolean;
     off: boolean;
@@ -12,6 +13,7 @@ export type WorkspaceTheme = {
 };
 
 let pageCss: string | null = null;
+let bridgeMap: Record<string, string> = {};
 
 /** CSS being typed in Settings › Theme, shown before it's saved. */
 export const themePreview = ref<string | null>(null);
@@ -35,12 +37,13 @@ function apply(): void {
     if (typeof document === 'undefined') return;
     const css = themePreview.value ?? pageCss;
     applyAppearance(css);
-    applyThemeStyles(document, css);
+    applyThemeStyles(document, css, themeBridgeCss(css, bridgeMap));
 }
 
 function fromPage(props: Record<string, unknown>): void {
     const theme = props.workspaceTheme as WorkspaceTheme | null | undefined;
     pageCss = theme && !theme.off ? theme.css : null;
+    bridgeMap = theme?.bridgeMap ?? {};
     apply();
 }
 

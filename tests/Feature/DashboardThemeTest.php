@@ -65,8 +65,8 @@ test('a draft shows only to the person editing it, and publishing shows it to ev
 test('a themed dashboard renders the token bridge before the theme CSS', function () {
     $workspace = Workspace::factory()->create();
     $css = "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');\n"
-        ."html:root { --ds-frame: #f5f5f5; --ds-accent: #00cc88; }\n"
-        ."html.dark { --ds-frame: #222222; --ds-text: #eeeeee; }\n"
+        ."html:root { --ds-text: #2e3440; --ds-sidebar: #d8dee9; --ds-frame: #e5e9f0; --ds-card: #eceff4; --ds-border: #d8dee9; --ds-accent: #5e81ac; --ds-primary-bg: #5e81ac; --ds-primary-bg-hover: #4c6f99; --ds-primary-text: #eceff4; }\n"
+        ."html.dark { --ds-text: #eceff4; --ds-sidebar: #242933; --ds-frame: #2e3440; --ds-card: #3b4252; --ds-border: #4c566a; --ds-accent: #88c0d0; --ds-primary-bg: #88c0d0; --ds-primary-bg-hover: #6da7b8; --ds-primary-text: #2e3440; }\n"
         .":root { --dash-bg-main: #123456; }\n";
 
     $this->actingAs($workspace->owner)->put(themeUrl($workspace, '/draft'), ['css' => $css])->assertSessionHasNoErrors();
@@ -74,16 +74,35 @@ test('a themed dashboard renders the token bridge before the theme CSS', functio
     $this->actingAs($workspace->owner)->get($workspace->url().'/machines')
         ->assertSeeInOrder([
             '<style id="workspace-theme-bridge">',
+            '--dash-fg-primary: var(--ds-text);',
             '--dash-bg-ground: var(--ds-sidebar);',
             '--dash-bg-main: var(--ds-frame);',
-            '--dash-bg-control: var(--ds-button-bg, var(--ds-card));',
             '--dash-edge-panel: var(--ds-border);',
-            '--dash-button-from: var(--ds-button-bg, var(--ds-card));',
+            '--dash-blue: var(--ds-accent);',
+            '--dash-blue-text: var(--ds-primary-text);',
+            '--dash-blue-from: var(--ds-primary-bg);',
+            '--dash-blue-to: var(--ds-primary-bg);',
+            '--dash-blue-hover-from: var(--ds-primary-bg-hover);',
+            '--dash-blue-hover-to: var(--ds-primary-bg-hover);',
             '<style id="workspace-theme">',
             "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');",
-            'html.dark { --ds-frame: #222222; --ds-text: #eeeeee; }',
+            'html.dark { --ds-text: #eceff4; --ds-sidebar: #242933;',
             ':root { --dash-bg-main: #123456; }',
         ], false);
+});
+
+test('a theme that only sets a few colours leaves the other dashboard tokens alone', function () {
+    $workspace = Workspace::factory()->create();
+    $css = "html:root { --ds-accent: #00cc88; }\n";
+
+    $this->actingAs($workspace->owner)->put(themeUrl($workspace, '/draft'), ['css' => $css])->assertSessionHasNoErrors();
+
+    $this->actingAs($workspace->owner)->get($workspace->url().'/machines')
+        ->assertSee('<style id="workspace-theme-bridge">', false)
+        ->assertSee('--dash-blue: var(--ds-accent);', false)
+        ->assertDontSee('--dash-bg-main:', false)
+        ->assertDontSee('--dash-blue-from:', false)
+        ->assertDontSee('--dash-blue-text:', false);
 });
 
 test('the token bridge is not rendered without a workspace theme', function () {
