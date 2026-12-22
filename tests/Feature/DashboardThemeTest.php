@@ -74,10 +74,10 @@ test('a themed dashboard renders the token bridge before the theme CSS', functio
     $this->actingAs($workspace->owner)->get($workspace->url().'/machines')
         ->assertSeeInOrder([
             '<style id="workspace-theme-bridge">',
-            '--dash-bg-main: var(--ds-frame);',
             '--dash-bg-ground: var(--ds-sidebar);',
-            '--dash-edge-panel: var(--ds-border);',
+            '--dash-bg-main: var(--ds-frame);',
             '--dash-bg-control: var(--ds-button-bg, var(--ds-card));',
+            '--dash-edge-panel: var(--ds-border);',
             '--dash-button-from: var(--ds-button-bg, var(--ds-card));',
             '<style id="workspace-theme">',
             "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');",
