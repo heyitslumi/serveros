@@ -62,6 +62,38 @@ test('a draft shows only to the person editing it, and publishing shows it to ev
         ->and(Activity::query()->where('action', 'workspace.theme_off')->exists())->toBeTrue();
 });
 
+test('a themed dashboard renders the token bridge before the theme CSS', function () {
+    $workspace = Workspace::factory()->create();
+    $css = "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');\n"
+        ."html:root { --ds-frame: #f5f5f5; --ds-accent: #00cc88; }\n"
+        ."html.dark { --ds-frame: #222222; --ds-text: #eeeeee; }\n"
+        .":root { --dash-bg-main: #123456; }\n";
+
+    $this->actingAs($workspace->owner)->put(themeUrl($workspace, '/draft'), ['css' => $css])->assertSessionHasNoErrors();
+
+    $this->actingAs($workspace->owner)->get($workspace->url().'/machines')
+        ->assertSeeInOrder([
+            '<style id="workspace-theme-bridge">',
+            '--dash-bg-main: var(--ds-frame);',
+            '--dash-bg-ground: var(--ds-sidebar);',
+            '--dash-edge-panel: var(--ds-border);',
+            '--dash-bg-control: var(--ds-button-bg, var(--ds-card));',
+            '--dash-button-from: var(--ds-button-bg, var(--ds-card));',
+            '<style id="workspace-theme">',
+            "@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap');",
+            'html.dark { --ds-frame: #222222; --ds-text: #eeeeee; }',
+            ':root { --dash-bg-main: #123456; }',
+        ], false);
+});
+
+test('the token bridge is not rendered without a workspace theme', function () {
+    $workspace = Workspace::factory()->create();
+
+    $this->actingAs($workspace->owner)->get($workspace->url().'/machines')
+        ->assertOk()
+        ->assertDontSee('workspace-theme-bridge', false);
+});
+
 test('the theme page starts from the draft, lists the templates, and is only for people who manage settings', function () {
     $workspace = Workspace::factory()->create();
     $this->actingAs($workspace->owner)->put(themeUrl($workspace, '/draft'), ['css' => 'html:root { --ds-text: #000; }']);
