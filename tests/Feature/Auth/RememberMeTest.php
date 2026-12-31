@@ -117,5 +117,5 @@ test('the sign-in page shows the Remember me checkbox ticked', function () {
         ->toContain('name="remember"')
         ->toContain('value="1"')
         ->toContain('checked')
-        ->toContain("Remember me");
+        ->toContain('Remember me');
 });

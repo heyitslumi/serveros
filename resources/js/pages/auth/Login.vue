@@ -240,19 +240,14 @@ function clear(field: 'email' | 'password'): void {
                             {{ $t('Forgot your password?') }}
                         </Link>
                     </div>
-                    <label
-                        for="remember"
-                        class="mt-3 inline-flex cursor-pointer items-center gap-2 text-[12px]/5 text-(--au-muted) select-none"
-                    >
+                    <label class="au-check mt-3 mb-1 w-fit">
                         <input
                             type="checkbox"
                             name="remember"
                             value="1"
                             checked
-                            id="remember"
-                            class="size-3.5 rounded accent-current"
                         />
-                        {{ $t('Remember me') }}
+                        <span>{{ $t('Remember me') }}</span>
                     </label>
                 </div>
             </div>
