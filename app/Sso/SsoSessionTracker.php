@@ -9,6 +9,7 @@ use App\Sso\Models\WorkspaceSsoConnection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 final class SsoSessionTracker
 {
@@ -81,6 +82,11 @@ final class SsoSessionTracker
     public function end(TrackedSsoSession $tracked): void
     {
         $this->killer->destroy($tracked->session_id);
+        $user = $tracked->relationLoaded('user') ? $tracked->user : $tracked->user()->first();
+        if ($user instanceof User && $user->remember_token !== null) {
+            $user->setRememberToken(Str::random(60));
+            $user->save();
+        }
         Cache::put(self::markerKey($tracked->id), true, now()->addMinutes(max(60, (int) config('session.lifetime', 120) * 2)));
         $tracked->delete();
     }
