@@ -25,7 +25,7 @@ final class SsoSessionTracker
             ...array_map(fn ($value) => is_string($value) && $value !== '' ? $value : null, $ids),
         ]);
         $request->session()->put(SsoSession::TRACKED, $tracked->id);
-        $this->queueRememberCookie($tracked->id);
+        $this->queueRememberCookie($tracked->id, $user->id);
 
         return $tracked;
     }
@@ -40,7 +40,7 @@ final class SsoSessionTracker
         $copy->session_id = $request->session()->getId();
         $copy->save();
         $request->session()->put(SsoSession::TRACKED, $copy->id);
-        $this->queueRememberCookie($copy->id);
+        $this->queueRememberCookie($copy->id, $userId);
     }
 
     public function current(Request $request): ?TrackedSsoSession
@@ -89,9 +89,9 @@ final class SsoSessionTracker
         $tracked->delete();
     }
 
-    private function queueRememberCookie(int $trackedId): void
+    private function queueRememberCookie(int $trackedId, int $userId): void
     {
-        Cookie::queue(SsoSession::rememberCookie($trackedId));
+        Cookie::queue(SsoSession::rememberCookie($trackedId, $userId));
     }
 
     public static function ended(int $trackedId): bool

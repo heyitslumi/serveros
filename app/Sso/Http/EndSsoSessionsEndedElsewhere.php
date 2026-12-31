@@ -17,10 +17,13 @@ class EndSsoSessionsEndedElsewhere
     {
         $tracked = $request->hasSession() ? $request->session()->get(SsoSession::TRACKED) : null;
         if (! is_int($tracked)) {
-            $remembered = $request->cookie(SsoSession::REMEMBER_COOKIE);
-            $tracked = is_numeric($remembered) ? (int) $remembered : null;
+            $remembered = SsoSession::parseRememberCookie($request->cookie(SsoSession::REMEMBER_COOKIE));
+            if ($remembered === null || ! Auth::check() || Auth::id() !== $remembered[1]) {
+                return $next($request);
+            }
+            $tracked = $remembered[0];
         }
-        if (! is_int($tracked) || ! SsoSessionTracker::ended($tracked)) {
+        if (! SsoSessionTracker::ended($tracked)) {
             return $next($request);
         }
 

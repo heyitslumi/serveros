@@ -23,11 +23,11 @@ final class SsoSession
 
     public const int FLOW_SECONDS = 600;
 
-    public static function rememberCookie(int $trackedId): SymfonyCookie
+    public static function rememberCookie(int $trackedId, int $userId): SymfonyCookie
     {
         return Cookie::make(
             self::REMEMBER_COOKIE,
-            (string) $trackedId,
+            "{$trackedId}:{$userId}",
             60 * 24 * 400,
             config('session.path', '/'),
             config('session.domain'),
@@ -36,6 +36,16 @@ final class SsoSession
             false,
             config('session.same_site', 'lax'),
         );
+    }
+
+    /** @return array{0:int,1:int}|null */
+    public static function parseRememberCookie(mixed $value): ?array
+    {
+        if (! is_string($value) || preg_match('/^(\d+):(\d+)$/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        return [(int) $matches[1], (int) $matches[2]];
     }
 
     public static function forgetRememberCookie(): SymfonyCookie

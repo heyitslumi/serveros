@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Sso\Models\TrackedSsoSession;
+use App\Sso\SsoSession;
 use App\Sso\SsoSessionTracker;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Passkeys\Actions\VerifyPasskey;
@@ -188,6 +189,38 @@ test('provider logout ends a session already restored from the SSO remember cook
     Auth::forgetGuards();
     $this->get('/settings/profile')->assertRedirect('/login');
     $this->assertGuest();
+});
+
+test('explicit logout clears the SSO tracking cookie so a stale cookie cannot end another account', function () {
+    require_once __DIR__.'/../../SsoHelpers.php';
+    config()->set('serveros.coming_soon', false);
+    ssoFakeOidc();
+
+    $workspace = ssoWorkspace('saml');
+    $connection = ssoConnection($workspace);
+    [$requestId, $relay] = ssoSamlStart($this, $workspace);
+    $response = ssoSamlPost($this, $connection, ssoSamlResponse($connection, [
+        'inResponseTo' => $requestId,
+        'sessionIndex' => '_idp-remember-stale',
+    ]), $relay);
+
+    $cookie = rememberCookie($response);
+    $ssoCookie = ssoRememberCookie($response);
+    expect($cookie)->not->toBeNull()
+        ->and($ssoCookie)->not->toBeNull();
+
+    comeBackWith($cookie, $ssoCookie)->assertOk();
+    $this->post('/logout')->assertCookieExpired(SsoSession::REMEMBER_COOKIE);
+
+    $tracked = TrackedSsoSession::query()->sole();
+    app(SsoSessionTracker::class)->end($tracked);
+
+    $other = User::factory()->create();
+    $this->actingAs($other)
+        ->withUnencryptedCookie(SsoSession::REMEMBER_COOKIE, $ssoCookie->getValue())
+        ->get('/settings/profile')
+        ->assertOk();
+    expect(Auth::id())->toBe($other->id);
 });
 
 test('the sign-in page shows a default-checked Remember me checkbox', function () {
