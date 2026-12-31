@@ -4,8 +4,6 @@ namespace App\Sso;
 
 use App\Support\Auth\GoogleTeamAccess;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cookie;
-use Symfony\Component\HttpFoundation\Cookie as SymfonyCookie;
 
 final class SsoSession
 {
@@ -15,43 +13,11 @@ final class SsoSession
 
     public const string TRACKED = 'auth.sso_session';
 
-    public const string REMEMBER_COOKIE = 'serveros_sso_session';
-
     public const string PENDING = 'login.sso_connection';
 
     public const string FLOWS = 'sso.flows';
 
     public const int FLOW_SECONDS = 600;
-
-    public static function rememberCookie(int $trackedId, int $userId): SymfonyCookie
-    {
-        return Cookie::make(
-            self::REMEMBER_COOKIE,
-            "{$trackedId}:{$userId}",
-            60 * 24 * 400,
-            config('session.path', '/'),
-            config('session.domain'),
-            config('session.secure'),
-            true,
-            false,
-            config('session.same_site', 'lax'),
-        );
-    }
-
-    /** @return array{0:int,1:int}|null */
-    public static function parseRememberCookie(mixed $value): ?array
-    {
-        if (! is_string($value) || preg_match('/^(\d+):(\d+)$/', $value, $matches) !== 1) {
-            return null;
-        }
-
-        return [(int) $matches[1], (int) $matches[2]];
-    }
-
-    public static function forgetRememberCookie(): SymfonyCookie
-    {
-        return Cookie::forget(self::REMEMBER_COOKIE, config('session.path', '/'), config('session.domain'));
-    }
 
     public static function connectionId(Request $request): ?int
     {

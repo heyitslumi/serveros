@@ -7,6 +7,7 @@ use App\Sso\Models\WorkspaceSsoConnection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 
 final class SsoLogin
 {
@@ -27,9 +28,11 @@ final class SsoLogin
         }
 
         $request->session()->put(SsoSession::PENDING, $connection->id);
-        Auth::guard('web')->login($user, remember: true);
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
         $this->tracker->start($request, $connection, $user, $ids);
+
+        Cookie::queue(Cookie::forget(Auth::guard('web')->getRecallerName()));
 
         return redirect()->intended($connection->workspace->url());
     }

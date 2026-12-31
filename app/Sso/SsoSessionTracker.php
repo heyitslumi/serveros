@@ -9,7 +9,6 @@ use App\Sso\Models\WorkspaceSsoConnection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Cookie;
 
 final class SsoSessionTracker
 {
@@ -25,7 +24,6 @@ final class SsoSessionTracker
             ...array_map(fn ($value) => is_string($value) && $value !== '' ? $value : null, $ids),
         ]);
         $request->session()->put(SsoSession::TRACKED, $tracked->id);
-        $this->queueRememberCookie($tracked->id, $user->id);
 
         return $tracked;
     }
@@ -40,7 +38,6 @@ final class SsoSessionTracker
         $copy->session_id = $request->session()->getId();
         $copy->save();
         $request->session()->put(SsoSession::TRACKED, $copy->id);
-        $this->queueRememberCookie($copy->id, $userId);
     }
 
     public function current(Request $request): ?TrackedSsoSession
@@ -54,7 +51,6 @@ final class SsoSessionTracker
     {
         TrackedSsoSession::query()->where('session_id', $tracked->session_id)->delete();
         $tracked->delete();
-        Cookie::queue(SsoSession::forgetRememberCookie());
     }
 
     /** @param  callable(Builder<TrackedSsoSession>): mixed  $match */
@@ -85,13 +81,8 @@ final class SsoSessionTracker
     public function end(TrackedSsoSession $tracked): void
     {
         $this->killer->destroy($tracked->session_id);
-        Cache::put(self::markerKey($tracked->id), true, now()->addMinutes(60 * 24 * 400));
+        Cache::put(self::markerKey($tracked->id), true, now()->addMinutes(max(60, (int) config('session.lifetime', 120) * 2)));
         $tracked->delete();
-    }
-
-    private function queueRememberCookie(int $trackedId, int $userId): void
-    {
-        Cookie::queue(SsoSession::rememberCookie($trackedId, $userId));
     }
 
     public static function ended(int $trackedId): bool

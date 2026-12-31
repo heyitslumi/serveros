@@ -8,7 +8,6 @@ use App\Support\Admin\Impersonation;
 use App\Support\Auth\GoogleTeamAccess;
 use App\Support\Extensions\SignInHooks;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Str;
 
 final class SsoSignInHooks extends SignInHooks
@@ -46,9 +45,6 @@ final class SsoSignInHooks extends SignInHooks
             ? $session->put(SsoSession::CONNECTION, $connection)
             : $session->forget(SsoSession::CONNECTION);
         $session->forget(SsoSession::TRACKED);
-        if ($method !== SsoSession::VIA) {
-            Cookie::queue(SsoSession::forgetRememberCookie());
-        }
     }
 
     public function challenged(Request $request): void
@@ -63,8 +59,6 @@ final class SsoSignInHooks extends SignInHooks
         $tracker = app(SsoSessionTracker::class);
         $tracked = $tracker->current($request);
         if ($tracked === null) {
-            Cookie::queue(SsoSession::forgetRememberCookie());
-
             return null;
         }
 
