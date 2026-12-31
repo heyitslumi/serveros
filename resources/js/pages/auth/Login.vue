@@ -18,7 +18,7 @@ import ExtensionSlot from '@/components/ExtensionSlot.vue';
 import ContinueWithSso from '@/components/ContinueWithSso.vue';
 import SsoSteer from '@/components/SsoSteer.vue';
 import RememberMeCheckbox from './RememberMeCheckbox.vue';
-import { rememberPayload } from './rememberPayload';
+import { withRemember as rememberTransform } from './rememberPayload';
 
 // Sign in, as serveros.com's own sign-in page works: the email first, then "Continue with email" opens
 // the password under it. A passkey signs in from the button in the email field (or its own button when
@@ -51,10 +51,8 @@ const passwordField = useTemplateRef<HTMLInputElement>('passwordField');
 const passwordOpen = ref(false);
 const showPassword = ref(false);
 const remember = ref(true);
-const withRemember = (data: Record<string, unknown>) => ({
-    ...data,
-    ...rememberPayload(remember.value),
-});
+const withRemember = (data: Record<string, unknown>) =>
+    rememberTransform(data, remember.value);
 const local = ref<{ email?: string; password?: string }>({});
 
 const {

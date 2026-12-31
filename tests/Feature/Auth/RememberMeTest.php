@@ -8,6 +8,8 @@ use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Http\Requests\PasskeyVerificationRequest;
 use Laravel\Passkeys\Passkey;
 use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
@@ -16,12 +18,22 @@ function rememberCookie($response): ?Cookie
     return collect($response->headers->getCookies())->first(fn ($cookie) => str_starts_with($cookie->getName(), 'remember_web_'));
 }
 
-function comeBackWith(Cookie $cookie)
+function ssoRememberCookie($response): ?Cookie
+{
+    return collect($response->headers->getCookies())->first(fn ($cookie) => $cookie->getName() === 'serveros_sso_session');
+}
+
+function comeBackWith(Cookie $cookie, ?Cookie $ssoCookie = null)
 {
     Auth::forgetGuards();
     test()->flushSession();
 
-    return test()->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get('/settings/profile');
+    $request = test()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    if ($ssoCookie !== null) {
+        $request = $request->withUnencryptedCookie($ssoCookie->getName(), $ssoCookie->getValue());
+    }
+
+    return $request->get('/settings/profile');
 }
 
 test('ticking Remember me keeps you signed in after the session ends', function () {
@@ -126,7 +138,9 @@ test('an SSO sign-in remembers the browser and provider logout revokes the remem
     ]), $relay);
 
     $cookie = rememberCookie($response);
-    expect($cookie)->not->toBeNull();
+    $ssoCookie = ssoRememberCookie($response);
+    expect($cookie)->not->toBeNull()
+        ->and($ssoCookie)->not->toBeNull();
 
     $user = User::query()->where('email', 'ada@acme.com')->firstOrFail();
     $oldToken = $user->remember_token;
@@ -134,9 +148,10 @@ test('an SSO sign-in remembers the browser and provider logout revokes the remem
     $tracked = TrackedSsoSession::query()->sole();
     app(SsoSessionTracker::class)->end($tracked);
 
-    expect($user->fresh()->remember_token)->not->toBe($oldToken);
+    expect($user->fresh()->remember_token)->toBe($oldToken)
+        ->and($user->fresh()->sessions_ended_at)->toBeNull();
 
-    comeBackWith($cookie);
+    comeBackWith($cookie, $ssoCookie)->assertRedirect('/login');
     $this->assertGuest();
 });
 
@@ -155,9 +170,11 @@ test('provider logout ends a session already restored from the SSO remember cook
     ]), $relay);
 
     $cookie = rememberCookie($response);
-    expect($cookie)->not->toBeNull();
+    $ssoCookie = ssoRememberCookie($response);
+    expect($cookie)->not->toBeNull()
+        ->and($ssoCookie)->not->toBeNull();
 
-    comeBackWith($cookie)->assertOk();
+    comeBackWith($cookie, $ssoCookie)->assertOk();
     expect(Auth::check())->toBeTrue();
 
     $tracked = TrackedSsoSession::query()->sole();
@@ -165,8 +182,8 @@ test('provider logout ends a session already restored from the SSO remember cook
     $token = $user->remember_token;
     app(SsoSessionTracker::class)->end($tracked);
 
-    expect($user->fresh()->remember_token)->not->toBe($token)
-        ->and($user->fresh()->sessions_ended_at)->not->toBeNull();
+    expect($user->fresh()->remember_token)->toBe($token)
+        ->and($user->fresh()->sessions_ended_at)->toBeNull();
 
     Auth::forgetGuards();
     $this->get('/settings/profile')->assertRedirect('/login');
@@ -174,14 +191,13 @@ test('provider logout ends a session already restored from the SSO remember cook
 });
 
 test('the sign-in page shows a default-checked Remember me checkbox', function () {
-    $login = file_get_contents(resource_path('js/pages/auth/Login.vue'));
-    $checkbox = file_get_contents(resource_path('js/pages/auth/RememberMeCheckbox.vue'));
+    if ((new ExecutableFinder)->find('node') === null) {
+        $this->markTestSkipped('Needs node.');
+    }
 
-    expect($login)
-        ->toContain('const remember = ref(true);')
-        ->toContain('RememberMeCheckbox')
-        ->toContain(':transform="withRemember"');
-    expect($checkbox)
-        ->toContain('defineModel<boolean>({ default: true })')
-        ->toContain('type="checkbox"');
+    $process = new Process(['node', '--no-warnings', '--test', dirname(__DIR__).'/../js/login-remember.test.mjs']);
+    $process->setTimeout(120);
+    $process->run();
+
+    expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

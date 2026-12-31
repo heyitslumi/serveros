@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue';
 import { createServer } from 'vite';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { rememberPayload } from '../../resources/js/pages/auth/rememberPayload.ts';
+import { withRemember } from '../../resources/js/pages/auth/rememberPayload.ts';
 
 test('the Remember me checkbox defaults to checked, can be unchecked, and only submits when checked', async (t) => {
     const vite = await createServer({
@@ -37,6 +37,11 @@ test('the Remember me checkbox defaults to checked, can be unchecked, and only s
     );
     assert.doesNotMatch(unchecked, /\schecked(?:=|\s|>)/);
 
-    assert.deepEqual(rememberPayload(true), { remember: '1' });
-    assert.deepEqual(rememberPayload(false), {});
+    assert.deepEqual(withRemember({ email: 'ada@example.com' }, true), {
+        email: 'ada@example.com',
+        remember: '1',
+    });
+    assert.deepEqual(withRemember({ email: 'ada@example.com', remember: '1' }, false), {
+        email: 'ada@example.com',
+    });
 });
