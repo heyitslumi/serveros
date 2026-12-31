@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use App\Sso\Models\TrackedSsoSession;
+use App\Sso\SsoSessionTracker;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Http\Requests\PasskeyVerificationRequest;
@@ -109,16 +111,33 @@ test('the sign-in page asks for passkey sign-ins to be remembered, and they are'
     expect(rememberCookie($response))->not->toBeNull();
 });
 
-test('an SSO sign-in remembers the browser and provider logout revokes remember_token', function () {
-    $sso = file_get_contents(app_path('Sso/SsoLogin.php'));
-    $tracker = file_get_contents(app_path('Sso/SsoSessionTracker.php'));
+test('an SSO sign-in remembers the browser and provider logout revokes the remember cookie', function () {
+    require_once __DIR__.'/../../SsoHelpers.php';
+    config()->set('serveros.coming_soon', false);
+    ssoFakeOidc();
 
-    expect($sso)
-        ->toContain("Auth::guard('web')->login(\$user, remember: true)")
-        ->not->toContain('Cookie::forget');
+    $workspace = ssoWorkspace('saml');
+    $connection = ssoConnection($workspace);
+    [$requestId, $relay] = ssoSamlStart($this, $workspace);
 
-    expect($tracker)
-        ->toContain('setRememberToken(Str::random(60))');
+    $response = ssoSamlPost($this, $connection, ssoSamlResponse($connection, [
+        'inResponseTo' => $requestId,
+        'sessionIndex' => '_idp-remember-test',
+    ]), $relay);
+
+    $cookie = rememberCookie($response);
+    expect($cookie)->not->toBeNull();
+
+    $user = User::query()->where('email', 'ada@acme.com')->firstOrFail();
+    $oldToken = $user->remember_token;
+
+    $tracked = TrackedSsoSession::query()->sole();
+    app(SsoSessionTracker::class)->end($tracked);
+
+    expect($user->fresh()->remember_token)->not->toBe($oldToken);
+
+    comeBackWith($cookie);
+    $this->assertGuest();
 });
 
 test('the sign-in page shows a default-checked Remember me checkbox', function () {
