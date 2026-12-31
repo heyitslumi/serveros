@@ -147,21 +147,6 @@ function clear(field: 'email' | 'password'): void {
         @error="onError"
         v-slot="{ errors, processing }"
     >
-        <label
-            for="remember"
-            class="mb-3 inline-flex cursor-pointer items-center gap-2 text-[12px]/5 text-(--au-muted) select-none"
-        >
-            <input
-                type="checkbox"
-                name="remember"
-                value="1"
-                checked
-                id="remember"
-                class="size-3.5 rounded accent-current"
-            />
-            {{ $t('Remember me') }}
-        </label>
-
         <label for="email" class="sr-only">{{ $t('Email address') }}</label>
         <div class="relative">
             <input
@@ -255,6 +240,20 @@ function clear(field: 'email' | 'password'): void {
                             {{ $t('Forgot your password?') }}
                         </Link>
                     </div>
+                    <label
+                        for="remember"
+                        class="mt-3 inline-flex cursor-pointer items-center gap-2 text-[12px]/5 text-(--au-muted) select-none"
+                    >
+                        <input
+                            type="checkbox"
+                            name="remember"
+                            value="1"
+                            checked
+                            id="remember"
+                            class="size-3.5 rounded accent-current"
+                        />
+                        {{ $t('Remember me') }}
+                    </label>
                 </div>
             </div>
         </div>
