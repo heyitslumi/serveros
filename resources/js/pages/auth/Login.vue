@@ -48,6 +48,7 @@ const emailField = useTemplateRef<HTMLInputElement>('emailField');
 const passwordField = useTemplateRef<HTMLInputElement>('passwordField');
 const passwordOpen = ref(false);
 const showPassword = ref(false);
+const remember = ref(true);
 const local = ref<{ email?: string; password?: string }>({});
 
 const {
@@ -147,8 +148,6 @@ function clear(field: 'email' | 'password'): void {
         @error="onError"
         v-slot="{ errors, processing }"
     >
-        <input type="hidden" name="remember" value="1" />
-
         <label for="email" class="sr-only">{{ $t('Email address') }}</label>
         <div class="relative">
             <input
@@ -227,13 +226,21 @@ function clear(field: 'email' | 'password'): void {
                             <Eye v-else class="size-4" />
                         </button>
                     </div>
-                    <div class="mt-1.5 flex items-baseline gap-3">
-                        <p
-                            id="password-error"
-                            class="flex-1 text-[12px]/5 text-(--au-danger)"
+                    <div class="mt-2 flex items-center justify-between gap-3">
+                        <label
+                            for="remember"
+                            class="inline-flex cursor-pointer items-center gap-2 text-[12px]/5 text-(--au-muted) select-none"
                         >
-                            {{ local.password ?? errors.password }}
-                        </p>
+                            <input
+                                id="remember"
+                                v-model="remember"
+                                type="checkbox"
+                                name="remember"
+                                value="1"
+                                class="size-3.5 rounded accent-current"
+                            />
+                            {{ $t('Remember me') }}
+                        </label>
                         <Link
                             v-if="canResetPassword"
                             :href="request()"
@@ -242,6 +249,13 @@ function clear(field: 'email' | 'password'): void {
                             {{ $t('Forgot your password?') }}
                         </Link>
                     </div>
+                    <p
+                        v-if="local.password ?? errors.password"
+                        id="password-error"
+                        class="mt-1.5 text-[12px]/5 text-(--au-danger)"
+                    >
+                        {{ local.password ?? errors.password }}
+                    </p>
                 </div>
             </div>
         </div>
