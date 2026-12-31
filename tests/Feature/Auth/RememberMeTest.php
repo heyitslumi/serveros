@@ -108,3 +108,20 @@ test('the sign-in page asks for passkey sign-ins to be remembered, and they are'
     $this->assertAuthenticatedAs($user);
     expect(rememberCookie($response))->not->toBeNull();
 });
+
+test('the sign-in page shows an explicit Remember me checkbox', function () {
+    $login = file_get_contents(resource_path('js/pages/auth/Login.vue'));
+
+    expect($login)
+        ->toContain('type="checkbox"')
+        ->toContain('name="remember"')
+        ->not->toContain('<input type="hidden" name="remember"');
+});
+
+test('an SSO sign-in remembers the browser instead of forgetting the recaller cookie', function () {
+    $sso = file_get_contents(app_path('Sso/SsoLogin.php'));
+
+    expect($sso)
+        ->toContain("Auth::guard('web')->login(\$user, remember: true)")
+        ->not->toContain('Cookie::forget');
+});
