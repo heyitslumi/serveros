@@ -140,13 +140,48 @@ test('an SSO sign-in remembers the browser and provider logout revokes the remem
     $this->assertGuest();
 });
 
+test('provider logout ends a session already restored from the SSO remember cookie', function () {
+    require_once __DIR__.'/../../SsoHelpers.php';
+    config()->set('serveros.coming_soon', false);
+    ssoFakeOidc();
+
+    $workspace = ssoWorkspace('saml');
+    $connection = ssoConnection($workspace);
+    [$requestId, $relay] = ssoSamlStart($this, $workspace);
+
+    $response = ssoSamlPost($this, $connection, ssoSamlResponse($connection, [
+        'inResponseTo' => $requestId,
+        'sessionIndex' => '_idp-remember-active',
+    ]), $relay);
+
+    $cookie = rememberCookie($response);
+    expect($cookie)->not->toBeNull();
+
+    comeBackWith($cookie)->assertOk();
+    expect(Auth::check())->toBeTrue();
+
+    $tracked = TrackedSsoSession::query()->sole();
+    $user = $tracked->user()->firstOrFail();
+    $token = $user->remember_token;
+    app(SsoSessionTracker::class)->end($tracked);
+
+    expect($user->fresh()->remember_token)->not->toBe($token)
+        ->and($user->fresh()->sessions_ended_at)->not->toBeNull();
+
+    Auth::forgetGuards();
+    $this->get('/settings/profile')->assertRedirect('/login');
+    $this->assertGuest();
+});
+
 test('the sign-in page shows a default-checked Remember me checkbox', function () {
     $login = file_get_contents(resource_path('js/pages/auth/Login.vue'));
+    $checkbox = file_get_contents(resource_path('js/pages/auth/RememberMeCheckbox.vue'));
 
     expect($login)
         ->toContain('const remember = ref(true);')
-        ->toContain('v-model="remember"')
-        ->toContain('type="checkbox"')
-        ->toContain('name="remember"')
-        ->not->toContain('<input type="hidden" name="remember"');
+        ->toContain('RememberMeCheckbox')
+        ->toContain(':transform="withRemember"');
+    expect($checkbox)
+        ->toContain('defineModel<boolean>({ default: true })')
+        ->toContain('type="checkbox"');
 });

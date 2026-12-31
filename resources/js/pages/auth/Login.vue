@@ -17,6 +17,8 @@ import OAuthButtons from '@/components/OAuthButtons.vue';
 import ExtensionSlot from '@/components/ExtensionSlot.vue';
 import ContinueWithSso from '@/components/ContinueWithSso.vue';
 import SsoSteer from '@/components/SsoSteer.vue';
+import RememberMeCheckbox from './RememberMeCheckbox.vue';
+import { rememberPayload } from './rememberPayload';
 
 // Sign in, as serveros.com's own sign-in page works: the email first, then "Continue with email" opens
 // the password under it. A passkey signs in from the button in the email field (or its own button when
@@ -49,6 +51,10 @@ const passwordField = useTemplateRef<HTMLInputElement>('passwordField');
 const passwordOpen = ref(false);
 const showPassword = ref(false);
 const remember = ref(true);
+const withRemember = (data: Record<string, unknown>) => ({
+    ...data,
+    ...rememberPayload(remember.value),
+});
 const local = ref<{ email?: string; password?: string }>({});
 
 const {
@@ -144,6 +150,7 @@ function clear(field: 'email' | 'password'): void {
     <Form
         v-bind="store.form()"
         :reset-on-success="['password']"
+        :transform="withRemember"
         novalidate
         @error="onError"
         v-slot="{ errors, processing }"
@@ -227,20 +234,10 @@ function clear(field: 'email' | 'password'): void {
                         </button>
                     </div>
                     <div class="mt-2 flex items-center justify-between gap-3">
-                        <label
-                            for="remember"
-                            class="inline-flex cursor-pointer items-center gap-2 text-[12px]/5 text-(--au-muted) select-none"
-                        >
-                            <input
-                                id="remember"
-                                v-model="remember"
-                                type="checkbox"
-                                name="remember"
-                                value="1"
-                                class="size-3.5 rounded accent-current"
-                            />
-                            {{ $t('Remember me') }}
-                        </label>
+                        <RememberMeCheckbox
+                            v-model="remember"
+                            :label="$t('Remember me')"
+                        />
                         <Link
                             v-if="canResetPassword"
                             :href="request()"
